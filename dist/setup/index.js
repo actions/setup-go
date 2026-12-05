@@ -42371,8 +42371,9 @@ async function getGo(versionSpec, checkLatest, auth, arch = external_os_default(
                 core_info(`Resolved as '${versionSpec}'`);
             }
             else if (latestPatchApplied) {
-                // latest-patch depends on the manifest to see patches newer than
-                // the runner's tool cache, so a silent info line is not enough here
+                // go-version-file-latest-patch depends on the manifest to see patches
+                // newer than the runner's tool cache, so a silent info line is not
+                // enough here
                 warning(`go-version-file-latest-patch could not be honored: unable to resolve ${versionSpec} from the versions manifest. Falling back to the version spec, which may resolve to an older patch release from the runner's tool cache.`);
             }
             else {
@@ -42781,12 +42782,13 @@ function parseGoVersionFile(versionFilePath) {
 }
 // Turn a version from a version file into a semver range matching the
 // newest patch release of the same minor (go-version-file-latest-patch).
-// Exact versions keep the file's patch as a floor; bare minors are already a
-// range over the minor. A leading 'v' is accepted as found in some
-// .go-version files. Prereleases like '1.21rc2' have no patch series to float
-// within and ranges are left to the caller, so both return undefined.
+// Accepts Go release versions (https://go.dev/doc/toolchain#version), bare
+// or as a toolchain name with a 'go' prefix. Exact versions keep the file's
+// patch as a floor; language versions like '1.22' are already a range over
+// the minor. Prereleases, custom toolchain suffixes and ranges have no patch
+// series to float within and return undefined.
 function latestPatchSpec(version) {
-    const match = version.match(/^v?(\d+\.\d+)(\.\d+)?$/);
+    const match = version.match(/^(?:go)?([1-9]\d*\.(?:0|[1-9]\d*))(\.(?:0|[1-9]\d*))?$/);
     if (!match) {
         return undefined;
     }
@@ -98276,10 +98278,10 @@ function resolveVersionInput() {
         if (latestPatch && version) {
             const spec = latestPatchSpec(version);
             if (versionFile.fromToolchainDirective) {
-                core_info(`Using toolchain directive version ${version} as written (latest-patch does not widen an explicit toolchain pin)`);
+                core_info(`Using toolchain directive version ${version} as written (go-version-file-latest-patch does not widen an explicit toolchain pin)`);
             }
             else if (spec === undefined) {
-                core_info(`Using version ${version} as written (latest-patch only applies to major.minor and major.minor.patch versions)`);
+                core_info(`Using version ${version} as written (go-version-file-latest-patch only applies to release versions such as 1.22 or 1.22.0)`);
             }
             else {
                 core_info(`Using latest patch release satisfying ${spec} (version file specifies ${version})`);

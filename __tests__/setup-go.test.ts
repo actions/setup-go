@@ -1508,7 +1508,7 @@ go ${goVersion}
         await main.run();
 
         expect(logSpy).toHaveBeenCalledWith(
-          `Using version ${version} as written (latest-patch only applies to major.minor and major.minor.patch versions)`
+          `Using version ${version} as written (go-version-file-latest-patch only applies to release versions such as 1.22 or 1.22.0)`
         );
         expect(logSpy).toHaveBeenCalledWith(`Setup go version spec ${version}`);
         expect(logSpy).not.toHaveBeenCalledWith(
@@ -1533,7 +1533,7 @@ toolchain go1.22.3
       await main.run();
 
       expect(logSpy).toHaveBeenCalledWith(
-        'Using toolchain directive version 1.22.3 as written (latest-patch does not widen an explicit toolchain pin)'
+        'Using toolchain directive version 1.22.3 as written (go-version-file-latest-patch does not widen an explicit toolchain pin)'
       );
       expect(logSpy).toHaveBeenCalledWith('Setup go version spec 1.22.3');
     });
@@ -1576,11 +1576,15 @@ toolchain go1.22.3
 
     it.each([
       ['1.22.0', '~1.22.0'],
-      ['v1.22.0', '~1.22.0'],
+      ['go1.22.0', '~1.22.0'],
       ['1.22', '1.22'],
-      ['v1.22', '1.22'],
+      ['go1.22', '1.22'],
       ['1.21rc2', undefined],
+      ['go1.21rc2', undefined],
       ['1.21beta1', undefined],
+      ['go1.22.0-custom', undefined],
+      ['v1.22.0', undefined],
+      ['1.022.0', undefined],
       ['1.22.x', undefined],
       ['>=1.22.0', undefined]
     ])('latestPatchSpec(%s) == %s', (version, expected) => {

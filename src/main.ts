@@ -213,9 +213,9 @@ export function parseGoVersion(versionString: string): string {
 
 interface ResolvedVersionInput {
   version: string;
-  // true when latest-patch turned the version into a range; the newest
-  // matching patch must then be resolved from the versions manifest, not
-  // just the runner's local tool cache
+  // true when go-version-file-latest-patch turned the version into a range;
+  // the newest matching patch must then be resolved from the versions
+  // manifest, not just the runner's local tool cache
   latestPatchApplied: boolean;
 }
 
@@ -270,11 +270,11 @@ function resolveVersionInput(): ResolvedVersionInput {
       const spec = installer.latestPatchSpec(version);
       if (versionFile.fromToolchainDirective) {
         core.info(
-          `Using toolchain directive version ${version} as written (latest-patch does not widen an explicit toolchain pin)`
+          `Using toolchain directive version ${version} as written (go-version-file-latest-patch does not widen an explicit toolchain pin)`
         );
       } else if (spec === undefined) {
         core.info(
-          `Using version ${version} as written (latest-patch only applies to major.minor and major.minor.patch versions)`
+          `Using version ${version} as written (go-version-file-latest-patch only applies to release versions such as 1.22 or 1.22.0)`
         );
       } else {
         core.info(

@@ -118,8 +118,9 @@ export async function getGo(
         versionSpec = resolvedVersion;
         core.info(`Resolved as '${versionSpec}'`);
       } else if (latestPatchApplied) {
-        // latest-patch depends on the manifest to see patches newer than
-        // the runner's tool cache, so a silent info line is not enough here
+        // go-version-file-latest-patch depends on the manifest to see patches
+        // newer than the runner's tool cache, so a silent info line is not
+        // enough here
         core.warning(
           `go-version-file-latest-patch could not be honored: unable to resolve ${versionSpec} from the versions manifest. Falling back to the version spec, which may resolve to an older patch release from the runner's tool cache.`
         );
@@ -727,12 +728,15 @@ export function parseGoVersionFile(
 
 // Turn a version from a version file into a semver range matching the
 // newest patch release of the same minor (go-version-file-latest-patch).
-// Exact versions keep the file's patch as a floor; bare minors are already a
-// range over the minor. A leading 'v' is accepted as found in some
-// .go-version files. Prereleases like '1.21rc2' have no patch series to float
-// within and ranges are left to the caller, so both return undefined.
+// Accepts Go release versions (https://go.dev/doc/toolchain#version), bare
+// or as a toolchain name with a 'go' prefix. Exact versions keep the file's
+// patch as a floor; language versions like '1.22' are already a range over
+// the minor. Prereleases, custom toolchain suffixes and ranges have no patch
+// series to float within and return undefined.
 export function latestPatchSpec(version: string): string | undefined {
-  const match = version.match(/^v?(\d+\.\d+)(\.\d+)?$/);
+  const match = version.match(
+    /^(?:go)?([1-9]\d*\.(?:0|[1-9]\d*))(\.(?:0|[1-9]\d*))?$/
+  );
   if (!match) {
     return undefined;
   }
