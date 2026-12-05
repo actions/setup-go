@@ -42373,7 +42373,7 @@ async function getGo(versionSpec, checkLatest, auth, arch = external_os_default(
             else if (latestPatchApplied) {
                 // latest-patch depends on the manifest to see patches newer than
                 // the runner's tool cache, so a silent info line is not enough here
-                warning(`go-version-file-behavior: latest-patch could not be honored: unable to resolve ${versionSpec} from the versions manifest. Falling back to the version spec, which may resolve to an older patch release from the runner's tool cache.`);
+                warning(`go-version-file-latest-patch could not be honored: unable to resolve ${versionSpec} from the versions manifest. Falling back to the version spec, which may resolve to an older patch release from the runner's tool cache.`);
             }
             else {
                 core_info(`Failed to resolve version ${versionSpec} from manifest`);
@@ -42779,18 +42779,18 @@ function parseGoVersionFile(versionFilePath) {
     }
     return { version: contents.trim(), fromToolchainDirective: false };
 }
-// Widen an exact version from a version file into a semver range matching
-// the newest patch release of the same minor (go-version-file-behavior:
-// latest-patch). Only exact major.minor.patch versions are widened,
-// optionally with a leading 'v' as found in some .go-version files: bare
-// minors like '1.22' already resolve to the newest patch, and prereleases
-// like '1.21rc2' have no patch series to float within.
+// Turn a version from a version file into a semver range matching the
+// newest patch release of the same minor (go-version-file-latest-patch).
+// Exact versions keep the file's patch as a floor; bare minors are already a
+// range over the minor. A leading 'v' is accepted as found in some
+// .go-version files. Prereleases like '1.21rc2' have no patch series to float
+// within and ranges are left to the caller, so both return undefined.
 function latestPatchSpec(version) {
-    const match = version.match(/^v?(\d+\.\d+\.\d+)$/);
+    const match = version.match(/^v?(\d+\.\d+)(\.\d+)?$/);
     if (!match) {
-        return version;
+        return undefined;
     }
-    return `~${match[1]}`;
+    return match[2] ? `~${match[1]}${match[2]}` : match[1];
 }
 async function resolveStableVersionDist(versionSpec, arch) {
     const archFilter = getArch(arch);
@@ -98121,7 +98121,7 @@ async function run() {
                 if (latestPatchApplied && !checkLatest) {
                     // the runner's tool cache may only hold a stale patch release; the
                     // newest one has to come from the versions manifest
-                    core_info('go-version-file-behavior: latest-patch implies check-latest');
+                    core_info('go-version-file-latest-patch implies check-latest');
                     checkLatest = true;
                 }
                 const goDownloadBaseUrl = getInput('go-download-base-url') ||
@@ -98248,10 +98248,7 @@ function parseGoVersion(versionString) {
 function resolveVersionInput() {
     let version = getInput('go-version');
     const versionFilePath = getInput('go-version-file');
-    const behavior = getInput('go-version-file-behavior') || 'exact';
-    if (behavior !== 'exact' && behavior !== 'latest-patch') {
-        throw new Error(`Invalid go-version-file-behavior: '${behavior}'. Supported values: 'exact', 'latest-patch'`);
-    }
+    const latestPatch = getBooleanInput('go-version-file-latest-patch');
     if (version && versionFilePath) {
         warning('Both go-version and go-version-file inputs are specified, only go-version will be used');
     }
@@ -98269,25 +98266,24 @@ function resolveVersionInput() {
         if (!external_fs_default().existsSync(versionFilePath)) {
             throw new Error(`The specified go version file at: ${versionFilePath} does not exist`);
         }
+        if (latestPatch &&
+            (getInput('go-download-base-url') ||
+                process.env['GO_DOWNLOAD_BASE_URL'])) {
+            throw new Error('go-version-file-latest-patch is not supported with a custom download base URL because the latest patch cannot be resolved against it.');
+        }
         const versionFile = parseGoVersionFile(versionFilePath);
         version = versionFile.version;
-        if (behavior === 'latest-patch' && version) {
+        if (latestPatch && version) {
+            const spec = latestPatchSpec(version);
             if (versionFile.fromToolchainDirective) {
                 core_info(`Using toolchain directive version ${version} as written (latest-patch does not widen an explicit toolchain pin)`);
             }
+            else if (spec === undefined) {
+                core_info(`Using version ${version} as written (latest-patch only applies to major.minor and major.minor.patch versions)`);
+            }
             else {
-                const spec = latestPatchSpec(version);
-                if (spec === version) {
-                    core_info(`Using version ${version} as written (latest-patch only widens exact major.minor.patch versions)`);
-                }
-                else {
-                    if (getInput('go-download-base-url') ||
-                        process.env['GO_DOWNLOAD_BASE_URL']) {
-                        throw new Error(`go-version-file-behavior: 'latest-patch' is not supported with a custom download base URL because version ranges cannot be resolved against it. Use the default 'exact' behavior.`);
-                    }
-                    core_info(`Using latest patch release satisfying ${spec} (version file specifies ${version})`);
-                    return { version: spec, latestPatchApplied: true };
-                }
+                core_info(`Using latest patch release satisfying ${spec} (version file specifies ${version})`);
+                return { version: spec, latestPatchApplied: true };
             }
         }
     }

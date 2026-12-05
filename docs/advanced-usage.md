@@ -224,7 +224,7 @@ steps:
 
 By default, an exact version read from the version file is used as written: a `go 1.22.0` directive installs exactly Go 1.22.0, even if newer 1.22.x patch releases with security fixes are available.
 
-Set `go-version-file-behavior` to `latest-patch` to instead resolve the newest available patch release of the same minor version that is at least the version in the file (e.g., `go 1.22.0` resolves to the newest 1.22.x):
+Set `go-version-file-latest-patch` to `true` to instead resolve the newest available patch release of the same minor version that is at least the version in the file (e.g., `go 1.22.0` or `go 1.22` resolves to the newest 1.22.x):
 
 ```yaml
 steps:
@@ -232,24 +232,23 @@ steps:
   - uses: actions/setup-go@v7
     with:
       go-version-file: 'go.mod'
-      go-version-file-behavior: 'latest-patch'
+      go-version-file-latest-patch: true
   - run: go version
 ```
 
-Because the newest patch release is often not yet present in the runner's tool cache, `latest-patch` implies `check-latest`: the newest matching patch is resolved from the versions manifest rather than from whatever the cache happens to hold.
+Because the newest patch release is often not yet present in the runner's tool cache, `go-version-file-latest-patch` implies `check-latest`: the newest matching patch is resolved from the versions manifest rather than from whatever the cache happens to hold.
 
 Two operational effects to be aware of:
 
 - The dependency cache key includes the installed Go version, so with `cache: true` each new Go patch release changes the key: the first run after a patch release rebuilds the module and build caches from scratch.
 - If the versions manifest cannot be reached (for example on GitHub Enterprise Server or other runners without github.com access), the action emits a warning and falls back to resolving the version range locally, which may install an older patch release from the runner's tool cache.
 
-Some versions are always used as written and are not affected by `latest-patch`:
+Some versions are always used as written and are not affected by `go-version-file-latest-patch`:
 
-- Versions without a patch component (e.g., `go 1.22`), which already resolve to the latest available patch release.
 - Prerelease versions (e.g., `go1.22rc1`), which have no patch series to float within.
 - An exact version pinned by a go.mod or go.work `toolchain` directive (e.g., `toolchain go1.22.3`): the pin is deliberate and is never widened.
 
-`latest-patch` is not supported together with `go-download-base-url`, which requires an exact version.
+`go-version-file-latest-patch` is not supported together with `go-download-base-url`, which requires an exact version.
 
 ## Check latest version
 

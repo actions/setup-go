@@ -41,9 +41,7 @@ export async function run() {
         if (latestPatchApplied && !checkLatest) {
           // the runner's tool cache may only hold a stale patch release; the
           // newest one has to come from the versions manifest
-          core.info(
-            'go-version-file-behavior: latest-patch implies check-latest'
-          );
+          core.info('go-version-file-latest-patch implies check-latest');
           checkLatest = true;
         }
 
@@ -215,7 +213,7 @@ export function parseGoVersion(versionString: string): string {
 
 interface ResolvedVersionInput {
   version: string;
-  // true when latest-patch widened the version into a range; the newest
+  // true when latest-patch turned the version into a range; the newest
   // matching patch must then be resolved from the versions manifest, not
   // just the runner's local tool cache
   latestPatchApplied: boolean;
@@ -225,12 +223,7 @@ function resolveVersionInput(): ResolvedVersionInput {
   let version = core.getInput('go-version');
   const versionFilePath = core.getInput('go-version-file');
 
-  const behavior = core.getInput('go-version-file-behavior') || 'exact';
-  if (behavior !== 'exact' && behavior !== 'latest-patch') {
-    throw new Error(
-      `Invalid go-version-file-behavior: '${behavior}'. Supported values: 'exact', 'latest-patch'`
-    );
-  }
+  const latestPatch = core.getBooleanInput('go-version-file-latest-patch');
 
   if (version && versionFilePath) {
     core.warning(
@@ -260,34 +253,34 @@ function resolveVersionInput(): ResolvedVersionInput {
         `The specified go version file at: ${versionFilePath} does not exist`
       );
     }
+    if (
+      latestPatch &&
+      (core.getInput('go-download-base-url') ||
+        process.env['GO_DOWNLOAD_BASE_URL'])
+    ) {
+      throw new Error(
+        'go-version-file-latest-patch is not supported with a custom download base URL because the latest patch cannot be resolved against it.'
+      );
+    }
+
     const versionFile = installer.parseGoVersionFile(versionFilePath);
     version = versionFile.version;
 
-    if (behavior === 'latest-patch' && version) {
+    if (latestPatch && version) {
+      const spec = installer.latestPatchSpec(version);
       if (versionFile.fromToolchainDirective) {
         core.info(
           `Using toolchain directive version ${version} as written (latest-patch does not widen an explicit toolchain pin)`
         );
+      } else if (spec === undefined) {
+        core.info(
+          `Using version ${version} as written (latest-patch only applies to major.minor and major.minor.patch versions)`
+        );
       } else {
-        const spec = installer.latestPatchSpec(version);
-        if (spec === version) {
-          core.info(
-            `Using version ${version} as written (latest-patch only widens exact major.minor.patch versions)`
-          );
-        } else {
-          if (
-            core.getInput('go-download-base-url') ||
-            process.env['GO_DOWNLOAD_BASE_URL']
-          ) {
-            throw new Error(
-              `go-version-file-behavior: 'latest-patch' is not supported with a custom download base URL because version ranges cannot be resolved against it. Use the default 'exact' behavior.`
-            );
-          }
-          core.info(
-            `Using latest patch release satisfying ${spec} (version file specifies ${version})`
-          );
-          return {version: spec, latestPatchApplied: true};
-        }
+        core.info(
+          `Using latest patch release satisfying ${spec} (version file specifies ${version})`
+        );
+        return {version: spec, latestPatchApplied: true};
       }
     }
   }
