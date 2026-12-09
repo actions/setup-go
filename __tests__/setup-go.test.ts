@@ -1446,7 +1446,7 @@ go ${goVersion}
       );
     });
 
-    it('warns and falls back when the manifest cannot be resolved', async () => {
+    it('downloads without a warning when the manifest cannot be resolved', async () => {
       os.platform = 'linux';
       os.arch = 'x64';
 
@@ -1472,10 +1472,38 @@ go ${goVersion}
 
       await main.run();
 
-      expect(warningSpy).toHaveBeenCalledWith(
-        "go-version-file-latest-patch could not be honored: unable to resolve ~1.12.16 from the versions manifest. Falling back to the version spec, which may resolve to an older patch release from the runner's tool cache."
-      );
+      expect(warningSpy).not.toHaveBeenCalled();
       expect(dlSpy).toHaveBeenCalled();
+    });
+
+    it('warns when the manifest cannot be resolved and the tool cache is used', async () => {
+      os.platform = 'linux';
+      os.arch = 'x64';
+
+      inputs['go-version-file'] = 'go.mod';
+      inputs['go-version-file-latest-patch'] = true;
+      inputs['token'] = 'faketoken';
+      existsSpy.mockImplementation(() => true);
+      readFileSpy.mockImplementation(() => Buffer.from(buildGoMod('1.12.16')));
+
+      getManifestSpy.mockImplementation(() => {
+        throw new Error('Unable to download manifest');
+      });
+      (httpmGetJsonSpy as jest.Mock<any>).mockRejectedValue(
+        new Error('Unable to download manifest from raw URL')
+      );
+
+      // once: later tests rely on the cache-miss implementation set earlier
+      findSpy.mockImplementationOnce(() =>
+        path.normalize('/cache/go/1.12.16/x64')
+      );
+
+      await main.run();
+
+      expect(warningSpy).toHaveBeenCalledWith(
+        "go-version-file-latest-patch could not be honored: ~1.12.16 was not resolved from the versions manifest, so Go 1.12.16 from the runner's tool cache was used. It may not be the newest patch release."
+      );
+      expect(dlSpy).not.toHaveBeenCalled();
     });
 
     it('checks the manifest for a bare minor version', async () => {
@@ -1550,7 +1578,7 @@ toolchain go1.22.3
         await main.run();
 
         expect(cnSpy).toHaveBeenCalledWith(
-          `::error::go-version-file-latest-patch is not supported with a custom download base URL because the latest patch cannot be resolved against it.${osm.EOL}`
+          `::error::go-version-file-latest-patch and go-download-base-url are mutually exclusive: the newest patch release can't be guaranteed from a custom download URL.${osm.EOL}`
         );
       }
     );

@@ -241,14 +241,14 @@ Because the newest patch release is often not yet present in the runner's tool c
 Two operational effects to be aware of:
 
 - The dependency cache key includes the installed Go version, so with `cache: true` each new Go patch release changes the key: the first run after a patch release rebuilds the module and build caches from scratch.
-- If the versions manifest cannot be reached (for example on GitHub Enterprise Server or other runners without github.com access), the action emits a warning and falls back to resolving the version range locally, which may install an older patch release from the runner's tool cache.
+- If the newest patch cannot be resolved from the versions manifest (for example on GitHub Enterprise Server or other runners without github.com access), the action downloads the newest matching release from go.dev. If a matching version is already in the runner's tool cache, that version is used instead, which may be an older patch release; the action emits a warning when this happens.
 
 Some versions are always used as written and are not affected by `go-version-file-latest-patch`:
 
 - Prerelease versions (e.g., `go1.22rc1`), which have no patch series to float within.
 - An exact version pinned by a go.mod or go.work `toolchain` directive (e.g., `toolchain go1.22.3`): the pin is deliberate and is never widened.
 
-`go-version-file-latest-patch` is not supported together with `go-download-base-url`, which requires an exact version.
+`go-version-file-latest-patch` and `go-download-base-url` are mutually exclusive, because the newest patch release can't be guaranteed from a custom download URL.
 
 ## Check latest version
 

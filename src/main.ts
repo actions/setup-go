@@ -259,7 +259,7 @@ function resolveVersionInput(): ResolvedVersionInput {
         process.env['GO_DOWNLOAD_BASE_URL'])
     ) {
       throw new Error(
-        'go-version-file-latest-patch is not supported with a custom download base URL because the latest patch cannot be resolved against it.'
+        "go-version-file-latest-patch and go-download-base-url are mutually exclusive: the newest patch release can't be guaranteed from a custom download URL."
       );
     }
 

@@ -42359,6 +42359,9 @@ async function getGo(versionSpec, checkLatest, auth, arch = external_os_default(
         core_info(`${versionSpec} version resolved as ${stableVersion}`);
         versionSpec = stableVersion;
     }
+    // set when go-version-file-latest-patch could not pin the newest patch from
+    // the manifest, so a tool cache hit below may be an older patch release
+    let latestPatchUnresolved = false;
     if (checkLatest) {
         if (customBaseUrl) {
             core_info('check-latest is not supported with a custom download base URL. Using the provided version spec directly.');
@@ -42370,14 +42373,9 @@ async function getGo(versionSpec, checkLatest, auth, arch = external_os_default(
                 versionSpec = resolvedVersion;
                 core_info(`Resolved as '${versionSpec}'`);
             }
-            else if (latestPatchApplied) {
-                // go-version-file-latest-patch depends on the manifest to see patches
-                // newer than the runner's tool cache, so a silent info line is not
-                // enough here
-                warning(`go-version-file-latest-patch could not be honored: unable to resolve ${versionSpec} from the versions manifest. Falling back to the version spec, which may resolve to an older patch release from the runner's tool cache.`);
-            }
             else {
                 core_info(`Failed to resolve version ${versionSpec} from manifest`);
+                latestPatchUnresolved = latestPatchApplied;
             }
         }
     }
@@ -42395,6 +42393,13 @@ async function getGo(versionSpec, checkLatest, auth, arch = external_os_default(
     // If not found in cache, download
     if (toolPath) {
         core_info(`Found in cache @ ${toolPath}`);
+        if (latestPatchUnresolved) {
+            // A download would fetch the newest patch from go.dev, but a cache hit
+            // can leave a runner that cannot reach the manifest on an old patch
+            // indefinitely, defeating the point of the input
+            const cachedVersion = external_path_namespaceObject.basename(external_path_namespaceObject.dirname(toolPath));
+            warning(`go-version-file-latest-patch could not be honored: ${versionSpec} was not resolved from the versions manifest, so Go ${cachedVersion} from the runner's tool cache was used. It may not be the newest patch release.`);
+        }
         return toolPath;
     }
     core_info(`Attempting to download ${versionSpec}...`);
@@ -98271,7 +98276,7 @@ function resolveVersionInput() {
         if (latestPatch &&
             (getInput('go-download-base-url') ||
                 process.env['GO_DOWNLOAD_BASE_URL'])) {
-            throw new Error('go-version-file-latest-patch is not supported with a custom download base URL because the latest patch cannot be resolved against it.');
+            throw new Error("go-version-file-latest-patch and go-download-base-url are mutually exclusive: the newest patch release can't be guaranteed from a custom download URL.");
         }
         const versionFile = parseGoVersionFile(versionFilePath);
         version = versionFile.version;

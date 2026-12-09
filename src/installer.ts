@@ -98,6 +98,10 @@ export async function getGo(
     versionSpec = stableVersion;
   }
 
+  // set when go-version-file-latest-patch could not pin the newest patch from
+  // the manifest, so a tool cache hit below may be an older patch release
+  let latestPatchUnresolved = false;
+
   if (checkLatest) {
     if (customBaseUrl) {
       core.info(
@@ -117,15 +121,9 @@ export async function getGo(
       if (resolvedVersion) {
         versionSpec = resolvedVersion;
         core.info(`Resolved as '${versionSpec}'`);
-      } else if (latestPatchApplied) {
-        // go-version-file-latest-patch depends on the manifest to see patches
-        // newer than the runner's tool cache, so a silent info line is not
-        // enough here
-        core.warning(
-          `go-version-file-latest-patch could not be honored: unable to resolve ${versionSpec} from the versions manifest. Falling back to the version spec, which may resolve to an older patch release from the runner's tool cache.`
-        );
       } else {
         core.info(`Failed to resolve version ${versionSpec} from manifest`);
+        latestPatchUnresolved = latestPatchApplied;
       }
     }
   }
@@ -146,6 +144,15 @@ export async function getGo(
   // If not found in cache, download
   if (toolPath) {
     core.info(`Found in cache @ ${toolPath}`);
+    if (latestPatchUnresolved) {
+      // A download would fetch the newest patch from go.dev, but a cache hit
+      // can leave a runner that cannot reach the manifest on an old patch
+      // indefinitely, defeating the point of the input
+      const cachedVersion = path.basename(path.dirname(toolPath));
+      core.warning(
+        `go-version-file-latest-patch could not be honored: ${versionSpec} was not resolved from the versions manifest, so Go ${cachedVersion} from the runner's tool cache was used. It may not be the newest patch release.`
+      );
+    }
     return toolPath;
   }
   core.info(`Attempting to download ${versionSpec}...`);
