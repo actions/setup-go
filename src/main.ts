@@ -18,7 +18,7 @@ export async function run() {
     // versionSpec is optional.  If supplied, install / use from the tool cache
     // If not supplied then problem matchers will still be setup.  Useful for self-hosted.
     //
-    const versionSpec = resolveVersionInput();
+    const {version: versionSpec, latestPatchApplied} = resolveVersionInput();
     setGoToolchain();
 
     const cache = core.getBooleanInput('cache');
@@ -37,7 +37,13 @@ export async function run() {
         const token = core.getInput('token');
         const auth = !token ? undefined : `token ${token}`;
 
-        const checkLatest = core.getBooleanInput('check-latest');
+        let checkLatest = core.getBooleanInput('check-latest');
+        if (latestPatchApplied && !checkLatest) {
+          // the runner's tool cache may only hold a stale patch release; the
+          // newest one has to come from the versions manifest
+          core.info('go-version-file-latest-patch implies check-latest');
+          checkLatest = true;
+        }
 
         const goDownloadBaseUrl =
           core.getInput('go-download-base-url') ||
@@ -53,7 +59,8 @@ export async function run() {
           checkLatest,
           auth,
           arch,
-          goDownloadBaseUrl
+          goDownloadBaseUrl,
+          latestPatchApplied
         );
 
         const installDirVersion = path.basename(path.dirname(installDir));
@@ -204,9 +211,19 @@ export function parseGoVersion(versionString: string): string {
   return versionString.split(' ')[2].slice('go'.length);
 }
 
-function resolveVersionInput(): string {
+interface ResolvedVersionInput {
+  version: string;
+  // true when go-version-file-latest-patch turned the version into a range;
+  // the newest matching patch must then be resolved from the versions
+  // manifest, not just the runner's local tool cache
+  latestPatchApplied: boolean;
+}
+
+function resolveVersionInput(): ResolvedVersionInput {
   let version = core.getInput('go-version');
   const versionFilePath = core.getInput('go-version-file');
+
+  const latestPatch = core.getBooleanInput('go-version-file-latest-patch');
 
   if (version && versionFilePath) {
     core.warning(
@@ -227,7 +244,7 @@ function resolveVersionInput(): string {
         `Invalid Go version "${version}". Go-native versions must look like go1.21, go1.21.5, go1.18beta2, or go1.21rc2. For version ranges, use SemVer syntax (e.g. ~1.21, ^1.21).`
       );
     }
-    return version;
+    return {version, latestPatchApplied: false};
   }
 
   if (versionFilePath) {
@@ -236,10 +253,39 @@ function resolveVersionInput(): string {
         `The specified go version file at: ${versionFilePath} does not exist`
       );
     }
-    version = installer.parseGoVersionFile(versionFilePath);
+    if (
+      latestPatch &&
+      (core.getInput('go-download-base-url') ||
+        process.env['GO_DOWNLOAD_BASE_URL'])
+    ) {
+      throw new Error(
+        "go-version-file-latest-patch and go-download-base-url are mutually exclusive: the newest patch release can't be guaranteed from a custom download URL."
+      );
+    }
+
+    const versionFile = installer.parseGoVersionFile(versionFilePath);
+    version = versionFile.version;
+
+    if (latestPatch && version) {
+      const spec = installer.latestPatchSpec(version);
+      if (versionFile.fromToolchainDirective) {
+        core.info(
+          `Using toolchain directive version ${version} as written (go-version-file-latest-patch does not widen an explicit toolchain pin)`
+        );
+      } else if (spec === undefined) {
+        core.info(
+          `Using version ${version} as written (go-version-file-latest-patch only applies to release versions such as 1.22 or 1.22.0)`
+        );
+      } else {
+        core.info(
+          `Using latest patch release satisfying ${spec} (version file specifies ${version})`
+        );
+        return {version: spec, latestPatchApplied: true};
+      }
+    }
   }
 
-  return version;
+  return {version, latestPatchApplied: false};
 }
 
 function setGoToolchain() {
