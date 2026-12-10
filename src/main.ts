@@ -96,7 +96,8 @@ export async function run() {
         await restoreCache(
           parseGoVersion(goVersion),
           packageManager,
-          cacheDependencyPath
+          cacheDependencyPath,
+          versionSpec ? parseGoArchitecture(goVersion) : undefined
         );
       } catch (error) {
         core.warning(`Restore cache failed: ${(error as Error).message}`);
@@ -202,6 +203,10 @@ export function parseGoVersion(versionString: string): string {
   // fmt.Printf("go version %s %s/%s\n", runtime.Version(), runtime.GOOS, runtime.GOARCH)
   // expecting go<version> for runtime.Version()
   return versionString.split(' ')[2].slice('go'.length);
+}
+
+export function parseGoArchitecture(versionString: string): string | undefined {
+  return versionString.trimEnd().match(/ [a-z0-9]+\/([a-z0-9]+)$/)?.[1];
 }
 
 function resolveVersionInput(): string {

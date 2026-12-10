@@ -244,6 +244,10 @@ steps:
 ```
 
 ## Caching
+
+When you install Go for a different architecture from the runner's, the cache
+key uses the architecture reported by the Go executable. Native installations
+keep the runner's architecture in the key.
  
 ### Caching in monorepos
 

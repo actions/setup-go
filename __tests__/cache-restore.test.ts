@@ -137,6 +137,39 @@ describe('restoreCache', () => {
     expect(setOutputSpy).toHaveBeenCalledWith('cache-hit', true);
   });
 
+  it('uses the installed architecture in the cache key', async () => {
+    const runnerOs = process.env.RUNNER_OS;
+    process.env.RUNNER_OS = 'Windows';
+    try {
+      hashFilesSpy.mockResolvedValue('file_hash');
+      await cacheRestore.restoreCache(
+        versionSpec,
+        packageManager,
+        cacheDependencyPath,
+        '386'
+      );
+      expect(restoreCacheSpy).toHaveBeenLastCalledWith(
+        ['cache_directory_path', 'cache_directory_path'],
+        'setup-go-Windows-386-go-1.13.1-file_hash'
+      );
+      await cacheRestore.restoreCache(
+        versionSpec,
+        packageManager,
+        cacheDependencyPath
+      );
+      expect(restoreCacheSpy).toHaveBeenLastCalledWith(
+        ['cache_directory_path', 'cache_directory_path'],
+        `setup-go-Windows-${process.arch}-go-1.13.1-file_hash`
+      );
+    } finally {
+      if (runnerOs === undefined) {
+        delete process.env.RUNNER_OS;
+      } else {
+        process.env.RUNNER_OS = runnerOs;
+      }
+    }
+  });
+
   it('should throw if dependency file is not found in workspace', async () => {
     jest.spyOn(fs, 'readdirSync').mockReturnValue(['main.go'] as any);
 

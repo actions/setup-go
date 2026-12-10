@@ -235,6 +235,14 @@ describe('setup-go', () => {
     expect(main.parseGoVersion(goVersionOutput)).toBe('1.16.6');
   });
 
+  it.each([
+    ['go version go1.24.0 windows/386\r\n', '386'],
+    ['go version go1.27.4 darwin/arm64', 'arm64'],
+    ['go version go1.24.0', undefined]
+  ])('extracts the installed architecture from %s', (output, expected) => {
+    expect(main.parseGoArchitecture(output)).toBe(expected);
+  });
+
   it('can find 1.9.7 from manifest on osx', async () => {
     os.platform = 'darwin';
     os.arch = 'x64';
