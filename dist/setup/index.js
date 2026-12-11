@@ -98063,10 +98063,14 @@ function isCacheFeatureAvailable() {
 
 
 
-const cache_restore_restoreCache = async (versionSpec, packageManager, cacheDependencyPath) => {
+
+const cache_restore_restoreCache = async (versionSpec, packageManager, cacheDependencyPath, installedArch) => {
     const packageManagerInfo = await getPackageManagerInfo(packageManager);
     const platform = process.env.RUNNER_OS;
-    const arch = process.arch;
+    const targetArch = installedArch && getArch(installedArch);
+    const arch = targetArch && targetArch !== getArch(process.arch)
+        ? targetArch
+        : process.arch;
     const cachePaths = await getCacheDirectoryPath(packageManagerInfo);
     const dependencyFilePath = cacheDependencyPath
         ? cacheDependencyPath
@@ -98170,7 +98174,7 @@ async function run() {
             const packageManager = 'default';
             const cacheDependencyPath = getInput('cache-dependency-path');
             try {
-                await cache_restore_restoreCache(parseGoVersion(goVersion), packageManager, cacheDependencyPath);
+                await cache_restore_restoreCache(parseGoVersion(goVersion), packageManager, cacheDependencyPath, versionSpec ? parseGoArchitecture(goVersion) : undefined);
             }
             catch (error) {
                 warning(`Restore cache failed: ${error.message}`);
@@ -98253,6 +98257,9 @@ function parseGoVersion(versionString) {
     // fmt.Printf("go version %s %s/%s\n", runtime.Version(), runtime.GOOS, runtime.GOARCH)
     // expecting go<version> for runtime.Version()
     return versionString.split(' ')[2].slice('go'.length);
+}
+function parseGoArchitecture(versionString) {
+    return versionString.trimEnd().match(/ [a-z0-9]+\/([a-z0-9]+)$/)?.[1];
 }
 function resolveVersionInput() {
     let version = getInput('go-version');
