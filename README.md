@@ -124,7 +124,10 @@ permissions:
 
 The action includes built-in caching and restoration for Go modules and build outputs. It uses
 [toolkit/cache](https://github.com/actions/toolkit/tree/main/packages/cache) under the hood, but requires less configuration.
-The `cache` input is optional, and caching is enabled by default. To disable caching, set `cache: false`.
+Caching Go modules and build outputs is enabled by default. Set `cache: false` to disable it.
+This does not disable the runner’s Go tool cache. To check upstream for the latest matching Go
+version even when the tool cache contains a match, see
+[`check-latest`](docs/advanced-usage.md#check-latest-version).
 
 By default, the action looks for `go.mod` in the repository root and uses its hash as part of the cache key. Use the `cache-dependency-path` input when you have multiple dependency files, or when they’re located in different subdirectories. This input supports glob patterns.
 
