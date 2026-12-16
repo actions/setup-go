@@ -1402,6 +1402,224 @@ use .
     );
   });
 
+  describe('go-version-file-latest-patch', () => {
+    const buildGoMod = (goVersion: string) => `module example.com/mymodule
+
+go ${goVersion}
+`;
+
+    it('resolves the latest patch of the minor with latest-patch', async () => {
+      os.platform = 'linux';
+      os.arch = 'x64';
+
+      inputs['go-version-file'] = 'go.mod';
+      inputs['go-version-file-latest-patch'] = true;
+      inputs['token'] = 'faketoken';
+      existsSpy.mockImplementation(() => true);
+      readFileSpy.mockImplementation(() => Buffer.from(buildGoMod('1.12.16')));
+
+      const expectedUrl =
+        'https://github.com/actions/go-versions/releases/download/1.12.17-20200616.21/go-1.12.17-linux-x64.tar.gz';
+
+      // ... but not in the local cache
+      findSpy.mockImplementation(() => '');
+
+      dlSpy.mockImplementation(async () => '/some/temp/path');
+      const toolPath = path.normalize('/cache/go/1.12.17/x64');
+      extractTarSpy.mockImplementation(async () => '/some/other/temp/path');
+      cacheSpy.mockImplementation(async () => toolPath);
+
+      await main.run();
+
+      expect(logSpy).toHaveBeenCalledWith(
+        'Using latest patch release satisfying ~1.12.16 (version file specifies 1.12.16)'
+      );
+      expect(logSpy).toHaveBeenCalledWith('Setup go version spec ~1.12.16');
+      expect(logSpy).toHaveBeenCalledWith(
+        'go-version-file-latest-patch implies check-latest'
+      );
+      expect(logSpy).toHaveBeenCalledWith(
+        'Attempting to resolve the latest version from the manifest...'
+      );
+      expect(logSpy).toHaveBeenCalledWith(
+        `Acquiring 1.12.17 from ${expectedUrl}`
+      );
+    });
+
+    it('downloads without a warning when the manifest cannot be resolved', async () => {
+      os.platform = 'linux';
+      os.arch = 'x64';
+
+      inputs['go-version-file'] = 'go.mod';
+      inputs['go-version-file-latest-patch'] = true;
+      inputs['token'] = 'faketoken';
+      existsSpy.mockImplementation(() => true);
+      readFileSpy.mockImplementation(() => Buffer.from(buildGoMod('1.12.16')));
+
+      getManifestSpy.mockImplementation(() => {
+        throw new Error('Unable to download manifest');
+      });
+      (httpmGetJsonSpy as jest.Mock<any>).mockRejectedValue(
+        new Error('Unable to download manifest from raw URL')
+      );
+
+      // ... and not in the local cache, so the dist fallback downloads
+      findSpy.mockImplementation(() => '');
+      dlSpy.mockImplementation(async () => '/some/temp/path');
+      const toolPath = path.normalize('/cache/go/1.12.17/x64');
+      extractTarSpy.mockImplementation(async () => '/some/other/temp/path');
+      cacheSpy.mockImplementation(async () => toolPath);
+
+      await main.run();
+
+      expect(warningSpy).not.toHaveBeenCalled();
+      expect(dlSpy).toHaveBeenCalled();
+    });
+
+    it('warns when the manifest cannot be resolved and the tool cache is used', async () => {
+      os.platform = 'linux';
+      os.arch = 'x64';
+
+      inputs['go-version-file'] = 'go.mod';
+      inputs['go-version-file-latest-patch'] = true;
+      inputs['token'] = 'faketoken';
+      existsSpy.mockImplementation(() => true);
+      readFileSpy.mockImplementation(() => Buffer.from(buildGoMod('1.12.16')));
+
+      getManifestSpy.mockImplementation(() => {
+        throw new Error('Unable to download manifest');
+      });
+      (httpmGetJsonSpy as jest.Mock<any>).mockRejectedValue(
+        new Error('Unable to download manifest from raw URL')
+      );
+
+      // once: later tests rely on the cache-miss implementation set earlier
+      findSpy.mockImplementationOnce(() =>
+        path.normalize('/cache/go/1.12.16/x64')
+      );
+
+      await main.run();
+
+      expect(warningSpy).toHaveBeenCalledWith(
+        "go-version-file-latest-patch could not be honored: ~1.12.16 was not resolved from the versions manifest, so Go 1.12.16 from the runner's tool cache was used. It may not be the newest patch release."
+      );
+      expect(dlSpy).not.toHaveBeenCalled();
+    });
+
+    it('checks the manifest for a bare minor version', async () => {
+      inputs['go-version-file'] = 'go.mod';
+      inputs['go-version-file-latest-patch'] = true;
+      existsSpy.mockImplementation(() => true);
+      readFileSpy.mockImplementation(() => Buffer.from(buildGoMod('1.14')));
+
+      await main.run();
+
+      expect(logSpy).toHaveBeenCalledWith(
+        'Using latest patch release satisfying 1.14 (version file specifies 1.14)'
+      );
+      expect(logSpy).toHaveBeenCalledWith(
+        'go-version-file-latest-patch implies check-latest'
+      );
+      expect(logSpy).toHaveBeenCalledWith(
+        'Attempting to resolve the latest version from the manifest...'
+      );
+    });
+
+    it.each(['1.24rc1', '1.24beta1'])(
+      'uses a prerelease go directive (%s) as written',
+      async version => {
+        inputs['go-version-file'] = 'go.mod';
+        inputs['go-version-file-latest-patch'] = true;
+        existsSpy.mockImplementation(() => true);
+        readFileSpy.mockImplementation(() => Buffer.from(buildGoMod(version)));
+
+        await main.run();
+
+        expect(logSpy).toHaveBeenCalledWith(
+          `Using version ${version} as written (go-version-file-latest-patch only applies to release versions such as 1.22 or 1.22.0)`
+        );
+        expect(logSpy).toHaveBeenCalledWith(`Setup go version spec ${version}`);
+        expect(logSpy).not.toHaveBeenCalledWith(
+          'go-version-file-latest-patch implies check-latest'
+        );
+      }
+    );
+
+    it('does not widen an explicit toolchain directive pin', async () => {
+      inputs['go-version-file'] = 'go.mod';
+      inputs['go-version-file-latest-patch'] = true;
+      existsSpy.mockImplementation(() => true);
+      readFileSpy.mockImplementation(() =>
+        Buffer.from(`module example.com/mymodule
+
+go 1.21
+
+toolchain go1.22.3
+`)
+      );
+
+      await main.run();
+
+      expect(logSpy).toHaveBeenCalledWith(
+        'Using toolchain directive version 1.22.3 as written (go-version-file-latest-patch does not widen an explicit toolchain pin)'
+      );
+      expect(logSpy).toHaveBeenCalledWith('Setup go version spec 1.22.3');
+    });
+
+    it.each(['1.22.0', '1.22', '1.24rc1'])(
+      'fails when combined with a custom download base URL (%s)',
+      async version => {
+        inputs['go-version-file'] = 'go.mod';
+        inputs['go-version-file-latest-patch'] = true;
+        inputs['go-download-base-url'] = 'https://internal.example.com/go';
+        existsSpy.mockImplementation(() => true);
+        readFileSpy.mockImplementation(() => Buffer.from(buildGoMod(version)));
+
+        await main.run();
+
+        expect(cnSpy).toHaveBeenCalledWith(
+          `::error::go-version-file-latest-patch and go-download-base-url are mutually exclusive: the newest patch release can't be guaranteed from a custom download URL.${osm.EOL}`
+        );
+      }
+    );
+
+    it('uses the exact version by default', async () => {
+      inputs['go-version-file'] = 'go.mod';
+      existsSpy.mockImplementation(() => true);
+      readFileSpy.mockImplementation(() => Buffer.from(buildGoMod('1.12.16')));
+
+      await main.run();
+
+      expect(logSpy).toHaveBeenCalledWith('Setup go version spec 1.12.16');
+    });
+
+    it('does not apply to the go-version input', async () => {
+      inputs['go-version'] = '1.12.16';
+      inputs['go-version-file-latest-patch'] = true;
+
+      await main.run();
+
+      expect(logSpy).toHaveBeenCalledWith('Setup go version spec 1.12.16');
+    });
+
+    it.each([
+      ['1.22.0', '~1.22.0'],
+      ['go1.22.0', '~1.22.0'],
+      ['1.22', '1.22'],
+      ['go1.22', '1.22'],
+      ['1.21rc2', undefined],
+      ['go1.21rc2', undefined],
+      ['1.21beta1', undefined],
+      ['go1.22.0-custom', undefined],
+      ['v1.22.0', undefined],
+      ['1.022.0', undefined],
+      ['1.22.x', undefined],
+      ['>=1.22.0', undefined]
+    ])('latestPatchSpec(%s) == %s', (version, expected) => {
+      expect(im.latestPatchSpec(version)).toBe(expected);
+    });
+  });
+
   describe('go-version-file-toolchain', () => {
     const goVersions = ['1.22.0', '1.21rc2', '1.18', '1.18beta2'];
     const placeholderVersion = '1.19';
