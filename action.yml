@@ -48,7 +48,7 @@ outputs:
   GOTOOLDIR:
     description: 'The value of `go env GOTOOLDIR`, the directory holding the toolchain binaries.'
 runs:
-  using: 'node24'
+  using: 'node26'
   main: 'dist/setup/index.js'
   post: 'dist/cache-save/index.js'
   post-if: success()

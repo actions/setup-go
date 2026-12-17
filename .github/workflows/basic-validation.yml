@@ -13,6 +13,10 @@ on:
 jobs:
   call-basic-validation:
     name: Basic validation
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ['24.x', '26.15.1']
     uses: actions/reusable-workflows/.github/workflows/basic-validation.yml@main
     with:
-      node-version: '24.x'
+      node-version: ${{ matrix.node-version }}
