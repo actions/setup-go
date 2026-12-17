@@ -882,6 +882,17 @@ describe('setup-go', () => {
     return annotation;
   }
 
+  it('matches the start column of a column range', () => {
+    const line = './main.go:13:2-8: example diagnostic';
+    const annotation = testMatch(line);
+    expect(annotation).toEqual({
+      file: './main.go',
+      line: 13,
+      column: 2,
+      message: 'example diagnostic'
+    });
+  });
+
   it('matches on relative unix path', async () => {
     const line = './main.go:13:2: undefined: fmt.Printl';
     const annotation = testMatch(line);
