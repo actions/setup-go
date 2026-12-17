@@ -7,15 +7,21 @@ import fs from 'fs';
 import {State, Outputs} from './constants.js';
 import {PackageManagerInfo} from './package-managers.js';
 import {getCacheDirectoryPath, getPackageManagerInfo} from './cache-utils.js';
+import {getArch} from './system.js';
 
 export const restoreCache = async (
   versionSpec: string,
   packageManager: string,
-  cacheDependencyPath?: string
+  cacheDependencyPath?: string,
+  installedArch?: string
 ) => {
   const packageManagerInfo = await getPackageManagerInfo(packageManager);
   const platform = process.env.RUNNER_OS;
-  const arch = process.arch;
+  const targetArch = installedArch && getArch(installedArch);
+  const arch =
+    targetArch && targetArch !== getArch(process.arch)
+      ? targetArch
+      : process.arch;
 
   const cachePaths = await getCacheDirectoryPath(packageManagerInfo);
 
