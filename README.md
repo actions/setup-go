@@ -44,6 +44,10 @@ See [action.yml](action.yml).
     # Note: if both go-version and go-version-file are provided, go-version takes precedence.
     go-version-file: 'go.mod'
     
+    # Set to true to use the newest patch release of the minor version read from go-version-file.
+    # Default: false
+    go-version-file-latest-patch: false
+    
     # Set this option if you want the action to check for the latest available version
     # Default: false
     check-latest: false

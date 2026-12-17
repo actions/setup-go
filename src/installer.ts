@@ -54,7 +54,8 @@ export async function getGo(
   checkLatest: boolean,
   auth: string | undefined,
   arch: Architecture = os.arch() as Architecture,
-  goDownloadBaseUrl?: string
+  goDownloadBaseUrl?: string,
+  latestPatchApplied = false
 ) {
   let manifest: tc.IToolRelease[] | undefined;
   const osPlat: string = os.platform();
@@ -97,6 +98,10 @@ export async function getGo(
     versionSpec = stableVersion;
   }
 
+  // set when go-version-file-latest-patch could not pin the newest patch from
+  // the manifest, so a tool cache hit below may be an older patch release
+  let latestPatchUnresolved = false;
+
   if (checkLatest) {
     if (customBaseUrl) {
       core.info(
@@ -118,6 +123,7 @@ export async function getGo(
         core.info(`Resolved as '${versionSpec}'`);
       } else {
         core.info(`Failed to resolve version ${versionSpec} from manifest`);
+        latestPatchUnresolved = latestPatchApplied;
       }
     }
   }
@@ -138,6 +144,15 @@ export async function getGo(
   // If not found in cache, download
   if (toolPath) {
     core.info(`Found in cache @ ${toolPath}`);
+    if (latestPatchUnresolved) {
+      // A download would fetch the newest patch from go.dev, but a cache hit
+      // can leave a runner that cannot reach the manifest on an old patch
+      // indefinitely, defeating the point of the input
+      const cachedVersion = path.basename(path.dirname(toolPath));
+      core.warning(
+        `go-version-file-latest-patch could not be honored: ${versionSpec} was not resolved from the versions manifest, so Go ${cachedVersion} from the runner's tool cache was used. It may not be the newest patch release.`
+      );
+    }
     return toolPath;
   }
   core.info(`Attempting to download ${versionSpec}...`);
@@ -673,7 +688,16 @@ export function makeSemver(version: string): string {
   return fullVersion;
 }
 
-export function parseGoVersionFile(versionFilePath: string): string {
+export interface GoVersionFileResult {
+  version: string;
+  // true when the version came from a go.mod/go.work toolchain directive,
+  // an explicit pin that must be respected as written
+  fromToolchainDirective: boolean;
+}
+
+export function parseGoVersionFile(
+  versionFilePath: string
+): GoVersionFileResult {
   const contents = fs.readFileSync(versionFilePath).toString();
 
   if (
@@ -688,19 +712,42 @@ export function parseGoVersionFile(versionFilePath: string): string {
         /^toolchain go(1\.\d+(?:\.\d+|(beta|rc)\d+)?)/m
       );
       if (matchToolchain) {
-        return matchToolchain[1];
+        return {version: matchToolchain[1], fromToolchainDirective: true};
       }
     }
 
     // go directive: https://go.dev/ref/mod#go-mod-file-go
     const matchGo = contents.match(/^go (\d+(\.\d+)*(?:\.\d+|(beta|rc)\d+)?)/m);
-    return matchGo ? matchGo[1] : '';
+    return {
+      version: matchGo ? matchGo[1] : '',
+      fromToolchainDirective: false
+    };
   } else if (path.basename(versionFilePath) === '.tool-versions') {
     const match = contents.match(/^golang\s+([^\n#]+)/m);
-    return match ? match[1].trim() : '';
+    return {
+      version: match ? match[1].trim() : '',
+      fromToolchainDirective: false
+    };
   }
 
-  return contents.trim();
+  return {version: contents.trim(), fromToolchainDirective: false};
+}
+
+// Turn a version from a version file into a semver range matching the
+// newest patch release of the same minor (go-version-file-latest-patch).
+// Accepts Go release versions (https://go.dev/doc/toolchain#version), bare
+// or as a toolchain name with a 'go' prefix. Exact versions keep the file's
+// patch as a floor; language versions like '1.22' are already a range over
+// the minor. Prereleases, custom toolchain suffixes and ranges have no patch
+// series to float within and return undefined.
+export function latestPatchSpec(version: string): string | undefined {
+  const match = version.match(
+    /^(?:go)?([1-9]\d*\.(?:0|[1-9]\d*))(\.(?:0|[1-9]\d*))?$/
+  );
+  if (!match) {
+    return undefined;
+  }
+  return match[2] ? `~${match[1]}${match[2]}` : match[1];
 }
 
 async function resolveStableVersionDist(
