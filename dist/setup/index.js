@@ -42766,24 +42766,18 @@ function parseGoVersionFile(versionFilePath) {
             // toolchain directive: https://go.dev/ref/mod#go-mod-file-toolchain
             const matchToolchain = contents.match(/^toolchain go(1\.\d+(?:\.\d+|(beta|rc)\d+)?)/m);
             if (matchToolchain) {
-                return { version: matchToolchain[1], fromToolchainDirective: true };
+                return matchToolchain[1];
             }
         }
         // go directive: https://go.dev/ref/mod#go-mod-file-go
         const matchGo = contents.match(/^go (\d+(\.\d+)*(?:\.\d+|(beta|rc)\d+)?)/m);
-        return {
-            version: matchGo ? matchGo[1] : '',
-            fromToolchainDirective: false
-        };
+        return matchGo ? matchGo[1] : '';
     }
     else if (external_path_namespaceObject.basename(versionFilePath) === '.tool-versions') {
         const match = contents.match(/^golang\s+([^\n#]+)/m);
-        return {
-            version: match ? match[1].trim() : '',
-            fromToolchainDirective: false
-        };
+        return match ? match[1].trim() : '';
     }
-    return { version: contents.trim(), fromToolchainDirective: false };
+    return contents.trim();
 }
 // Turn a version from a version file into a semver range matching the
 // newest patch release of the same minor (go-version-file-latest-patch).
@@ -98670,14 +98664,10 @@ function resolveVersionInput() {
                 process.env['GO_DOWNLOAD_BASE_URL'])) {
             throw new Error("go-version-file-latest-patch and go-download-base-url are mutually exclusive: the newest patch release can't be guaranteed from a custom download URL.");
         }
-        const versionFile = parseGoVersionFile(versionFilePath);
-        version = versionFile.version;
+        version = parseGoVersionFile(versionFilePath);
         if (latestPatch && version) {
             const spec = latestPatchSpec(version);
-            if (versionFile.fromToolchainDirective) {
-                core_info(`Using toolchain directive version ${version} as written (go-version-file-latest-patch does not widen an explicit toolchain pin)`);
-            }
-            else if (spec === undefined) {
+            if (spec === undefined) {
                 core_info(`Using version ${version} as written (go-version-file-latest-patch only applies to release versions such as 1.22 or 1.22.0)`);
             }
             else {
