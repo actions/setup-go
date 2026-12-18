@@ -243,7 +243,7 @@ Two operational effects to be aware of:
 - The dependency cache key includes the installed Go version, so with `cache: true` each new Go patch release changes the key: the first run after a patch release rebuilds the module and build caches from scratch.
 - If the newest patch cannot be resolved from the versions manifest (for example on GitHub Enterprise Server or other runners without github.com access), the action downloads the newest matching release from go.dev. If a matching version is already in the runner's tool cache, that version is used instead, which may be an older patch release; the action emits a warning when this happens.
 
-This also applies to a go.mod or go.work `toolchain` directive: `toolchain go1.22.3` resolves to the newest 1.22.x that is at least 1.22.3. Go itself treats the directive as a minimum rather than a pin (a newer local Go is used as-is under `GOTOOLCHAIN=auto`), and `go get` often writes it incidentally. To pin an exact version, leave `go-version-file-latest-patch` unset or use `go-version`.
+`go-version-file-latest-patch` also applies to a go.mod or go.work `toolchain` directive: `toolchain go1.22.3` resolves to the newest 1.22.x that is at least 1.22.3. Go treats the directive as a suggested minimum rather than a pin (under the default `GOTOOLCHAIN=auto`, an older local Go switches to it, but a newer one is used as-is), and `go get` often writes it incidentally. To pin an exact version, leave `go-version-file-latest-patch` unset or use `go-version`.
 
 Prerelease versions (e.g., `go1.22rc1`) have no patch series to float within and are always used as written.
 
