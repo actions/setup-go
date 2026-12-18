@@ -688,16 +688,7 @@ export function makeSemver(version: string): string {
   return fullVersion;
 }
 
-export interface GoVersionFileResult {
-  version: string;
-  // true when the version came from a go.mod/go.work toolchain directive,
-  // an explicit pin that must be respected as written
-  fromToolchainDirective: boolean;
-}
-
-export function parseGoVersionFile(
-  versionFilePath: string
-): GoVersionFileResult {
+export function parseGoVersionFile(versionFilePath: string): string {
   const contents = fs.readFileSync(versionFilePath).toString();
 
   if (
@@ -712,25 +703,19 @@ export function parseGoVersionFile(
         /^toolchain go(1\.\d+(?:\.\d+|(beta|rc)\d+)?)/m
       );
       if (matchToolchain) {
-        return {version: matchToolchain[1], fromToolchainDirective: true};
+        return matchToolchain[1];
       }
     }
 
     // go directive: https://go.dev/ref/mod#go-mod-file-go
     const matchGo = contents.match(/^go (\d+(\.\d+)*(?:\.\d+|(beta|rc)\d+)?)/m);
-    return {
-      version: matchGo ? matchGo[1] : '',
-      fromToolchainDirective: false
-    };
+    return matchGo ? matchGo[1] : '';
   } else if (path.basename(versionFilePath) === '.tool-versions') {
     const match = contents.match(/^golang\s+([^\n#]+)/m);
-    return {
-      version: match ? match[1].trim() : '',
-      fromToolchainDirective: false
-    };
+    return match ? match[1].trim() : '';
   }
 
-  return {version: contents.trim(), fromToolchainDirective: false};
+  return contents.trim();
 }
 
 // Turn a version from a version file into a semver range matching the

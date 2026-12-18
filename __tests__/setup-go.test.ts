@@ -1545,7 +1545,7 @@ go ${goVersion}
       }
     );
 
-    it('does not widen an explicit toolchain directive pin', async () => {
+    it('widens a toolchain directive to its latest patch', async () => {
       inputs['go-version-file'] = 'go.mod';
       inputs['go-version-file-latest-patch'] = true;
       existsSpy.mockImplementation(() => true);
@@ -1561,9 +1561,30 @@ toolchain go1.22.3
       await main.run();
 
       expect(logSpy).toHaveBeenCalledWith(
-        'Using toolchain directive version 1.22.3 as written (go-version-file-latest-patch does not widen an explicit toolchain pin)'
+        'Using latest patch release satisfying ~1.22.3 (version file specifies 1.22.3)'
       );
-      expect(logSpy).toHaveBeenCalledWith('Setup go version spec 1.22.3');
+      expect(logSpy).toHaveBeenCalledWith('Setup go version spec ~1.22.3');
+    });
+
+    it('uses a prerelease toolchain directive as written', async () => {
+      inputs['go-version-file'] = 'go.mod';
+      inputs['go-version-file-latest-patch'] = true;
+      existsSpy.mockImplementation(() => true);
+      readFileSpy.mockImplementation(() =>
+        Buffer.from(`module example.com/mymodule
+
+go 1.21
+
+toolchain go1.24rc1
+`)
+      );
+
+      await main.run();
+
+      expect(logSpy).toHaveBeenCalledWith(
+        'Using version 1.24rc1 as written (go-version-file-latest-patch only applies to release versions such as 1.22 or 1.22.0)'
+      );
+      expect(logSpy).toHaveBeenCalledWith('Setup go version spec 1.24rc1');
     });
 
     it.each(['1.22.0', '1.22', '1.24rc1'])(

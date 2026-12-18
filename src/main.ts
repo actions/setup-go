@@ -263,16 +263,11 @@ function resolveVersionInput(): ResolvedVersionInput {
       );
     }
 
-    const versionFile = installer.parseGoVersionFile(versionFilePath);
-    version = versionFile.version;
+    version = installer.parseGoVersionFile(versionFilePath);
 
     if (latestPatch && version) {
       const spec = installer.latestPatchSpec(version);
-      if (versionFile.fromToolchainDirective) {
-        core.info(
-          `Using toolchain directive version ${version} as written (go-version-file-latest-patch does not widen an explicit toolchain pin)`
-        );
-      } else if (spec === undefined) {
+      if (spec === undefined) {
         core.info(
           `Using version ${version} as written (go-version-file-latest-patch only applies to release versions such as 1.22 or 1.22.0)`
         );
