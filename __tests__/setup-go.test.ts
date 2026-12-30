@@ -1151,6 +1151,8 @@ describe('setup-go', () => {
       expect(logSpy).toHaveBeenCalledWith(
         `Successfully set up Go version ${versionSpec}`
       );
+      // check-latest resolution and the download share one manifest fetch
+      expect(getManifestSpy).toHaveBeenCalledTimes(1);
     });
 
     it('fallback to dist if version is not found in manifest', async () => {

@@ -111,13 +111,28 @@ export async function getGo(
       core.info(
         'Attempting to resolve the latest version from the manifest...'
       );
-      const resolvedVersion = await resolveVersionFromManifest(
-        versionSpec,
-        true,
-        auth,
-        arch,
-        manifest
-      );
+      // Fetch the manifest once and keep it for the download below;
+      // resolveVersionFromManifest would otherwise fetch it internally
+      // and getInfoFromManifest would fetch it a second time on a
+      // tool-cache miss. On failure manifest stays undefined, so the
+      // download path still retries the fetch before falling back to dist.
+      if (!manifest) {
+        try {
+          manifest = await getManifest(auth);
+        } catch (err) {
+          core.info('Unable to resolve a version from the manifest...');
+          core.debug((err as Error).message);
+        }
+      }
+      const resolvedVersion = manifest
+        ? await resolveVersionFromManifest(
+            versionSpec,
+            true,
+            auth,
+            arch,
+            manifest
+          )
+        : undefined;
       if (resolvedVersion) {
         versionSpec = resolvedVersion;
         core.info(`Resolved as '${versionSpec}'`);
